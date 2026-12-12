@@ -43,7 +43,10 @@ namespace Wirenook.AvatarStations.Editor
         [MenuItem("Tools/Wirenook/Avatar Stations/Verify")]
         public static string Verify()
         {
-            var report = "Portal: " + SyncedAnchorCheck.Run(TeleporterPrefab, Generated + "/teleporter-fx.controller", "WN/Portal") +
+            var report = "Portal: " + AnchorBusCheck.Run(TeleporterPrefab, Generated + "/teleporter-fx.controller", PortalPrefix + "/Bus", 1,
+                             PortalPrefix + "/Place", PortalPrefix + "/Clear", PortalPrefix + "/Air",
+                             // The bus goes on reading out only what is on show.
+                             wanted: new[] { PortalPrefix + "/Door" }) +
                          System.Environment.NewLine +
                          "Seats: " + SyncedAnchorCheck.Run(SeatsPrefab, Generated + "/seats-fx.controller", "WN/Seats");
             Debug.Log("[avatar-stations] " + report);
@@ -183,8 +186,9 @@ namespace Wirenook.AvatarStations.Editor
                 var cloud = FeaturePrefab.Find(model, "CloudSeat");
 
                 var station = FeaturePrefab.Child(seat, "Station");
-                station.transform.localPosition = new Vector3(0f, 0.35f, 0f);
-                ConfigureStation(station, station.transform, seated: true, new Vector3(0.75f, 0.5f, 0.6f), new Vector3(0f, 0.1f, 0f));
+                station.transform.localPosition = new Vector3(0f, CloudCrown - CloudSeatDepth, 0f);
+                ConfigureStation(station, station.transform, seated: true, new Vector3(0.75f, 0.5f, 0.6f),
+                    new Vector3(0f, 0.1f + CloudSeatDepth, 0f), fromAnother: false);
 
                 var fx = ControllerBuilder.Rebuild(Generated + "/carry-seat-fx.controller");
                 var stationPath = FeaturePrefab.PathTo(root, station.transform);
@@ -199,11 +203,13 @@ namespace Wirenook.AvatarStations.Editor
                     WorldAnchor.Freeze(clip, worldPath, true);
 
                     // The seat can only be taken while the cloud is fully out.
-                    // Switching the collider off stops new riders without
-                    // throwing off whoever is seated, which disabling the
-                    // station itself would do.
                     clip.Constant(stationPath, typeof(BoxCollider), "m_Enabled", phase == "on" ? 1f : 0f);
                     Gate(clip, stationPath, phase == "on");
+                    // Putting the seat away puts its rider down: the station is switched off
+                    // while the cloud goes, which is what lets go of whoever is in it, and on
+                    // again after. (Left on, the rider stayed seated on nothing and was
+                    // carried about there.)
+                    LetGo(clip, stationPath, phase == "disappear", PopToggle.DisappearSeconds);
                     if (phase != "on") return;
 
                     // A slow bob, so the cloud floats rather than slides.
@@ -222,36 +228,71 @@ namespace Wirenook.AvatarStations.Editor
             });
         }
 
+        /// <summary>Prefix of the portal's placer; its bus is this and "/Bus".</summary>
+        private const string PortalPrefix = "WN/Portal";
+
         /// <summary>
-        /// A doorway dropped in the world that leads to the wearer: someone
+        /// A doorway set down in the world that leads to the wearer: someone
         /// left behind steps through it and arrives just behind the wearer,
         /// wherever the group has got to. It is one station whose clickable
         /// part stays at the doorway while its arrival point travels with
         /// the avatar.
+        ///
+        /// It is set down the way everything else is that these avatars
+        /// leave standing (world-sync's <see cref="Placer"/>): "Aim" in the
+        /// menu, the doorway rides the spot the right hand points at, for
+        /// the wearer alone, and the button over that wrist, pushed with
+        /// the other hand, sets it down. Until 2026-12-12 it was the one
+        /// thing that was aimed by switching it on and set down with a
+        /// fist. Nobody who knew the button could find that, and on an
+        /// avatar with the pinging laser pointer the same fist was a ping.
         /// </summary>
         private static void Teleporter()
         {
-            const string parameter = "WN/Portal";
-            SyncedAnchor.Prepare();
+            Placer.Prepare();
             FeaturePrefab.Edit(TeleporterPrefab, root =>
             {
-                var carry = FeaturePrefab.Child(root, "Carry");
-                carry.transform.localPosition = new Vector3(0f, 0f, 1f);
-                // Turned to face the wearer, so it is entered from their side.
-                carry.transform.localRotation = Quaternion.Euler(0f, 180f, 0f);
+                // The rig of a build that aimed with a fist and held the doorway with a synced
+                // anchor of its own.
+                foreach (var stale in new[] { "Carry", "Entrance", "Sync" })
+                {
+                    var old = root.transform.Find(stale);
+                    if (old != null) Object.DestroyImmediate(old.gameObject);
+                }
+
+                var oldAim = root.transform.Find("Aim");
+                if (oldAim != null && oldAim.Find("Mount") != null) Object.DestroyImmediate(oldAim.gameObject);
 
                 var arrival = FeaturePrefab.Child(root, "Arrival");
                 arrival.transform.localPosition = new Vector3(0f, 0f, -0.8f);
 
-                // Aimed: switching the portal on shows it to the wearer where the right hand
-                // points, and a fist sets it down. A step in front is where it goes when the
-                // hand points at nothing.
-                var aim = AimedCarry.Configure(root, carry.transform, parameter + "/Aim");
+                var ray = PlacerRay.Configure(root, PortalPrefix, HumanBodyBones.RightHand);
+                var placer = Placer.Configure(root, ray, new PlacerOptions
+                {
+                    Prefix = PortalPrefix,
+                    Layers = "Teleporter",
+                    // A step in front is where it goes when the hand points at nothing.
+                    InFront = new Vector3(0f, 0f, 1f),
+                    // Both: the wrist and the button in VR, the menu's dial and "Set down" at a desk.
+                    Hands = true,
+                    Dial = true,
+                    MenuSet = true,
+                    Values = false,
+                }, new PlacerPlan("Door"));
+                var doorway = placer.Things[0];
 
-                var entrance = FeaturePrefab.Child(root, "Entrance");
-                // Synced, not just frozen: whoever is far enough behind to
-                // need the portal may well load the avatar after it was dropped.
-                var rig = SyncedAnchor.Configure(root, entrance, aim.Carry, parameter);
+                // Three contacts read the hands: how the pointing wrist is turned, and the
+                // button. Android and iOS builds leave them out. Past sixteen contacts VRChat
+                // strips every one from a mobile avatar, and the avatars this goes on stand at
+                // sixteen there with the bus's six. A wearer on those platforms sets the
+                // doorway down with "Set down" and turns it with the dial; the button is drawn
+                // for them in VR all the same, and does nothing.
+                foreach (var hands in new[] { "Roll Receiver", "Above", "Press" })
+                    FeaturePrefab.Ensure<WirenookPcOnly>(FeaturePrefab.Find(root, hands).gameObject);
+
+                // Where the doorway stands. At rest a thing faces the wearer, which is the side
+                // it is entered from.
+                var entrance = placer.Hold("Entrance", doorway).gameObject;
                 var model = RigidProp.Build(entrance, Models + "/portal.fbx", Generated);
                 var frame = FeaturePrefab.Find(model, "Portal");
                 var swirl = FeaturePrefab.Find(model, "Portal.Swirl");
@@ -261,21 +302,39 @@ namespace Wirenook.AvatarStations.Editor
                 // and walks or jumps off to let go.
                 ConfigureStation(station, arrival.transform, seated: false, new Vector3(0.8f, 1.8f, 0.35f), new Vector3(0f, 0.95f, 0f));
                 WirenookSounds.Source(entrance, shared: false);
+                var soundPath = FeaturePrefab.PathTo(root, entrance.transform) + "/" + WirenookSounds.SourceName;
+                // The button's click is heard from the doorway: one source, not two.
+                placer.Options.SoundPath = soundPath;
+                // The mark the wearer aims with and the button, in a small mesh of their own.
+                placer.BuildShapes(Generated + "/teleporter-placer.asset");
 
                 var fx = ControllerBuilder.Rebuild(Generated + "/teleporter-fx.controller");
+                fx.Bool("IsLocal");
+                placer.AddLayers(fx);
+                ray.AddLayers(fx, placer);
+
                 var stationPath = FeaturePrefab.PathTo(root, station.transform);
                 var swirlPath = FeaturePrefab.PathTo(root, swirl);
                 // The swirl spins about the doorway's own axis; which of the
                 // bone's axes that is depends on the export.
                 var through = swirl.InverseTransformDirection(model.transform.forward);
                 var axis = DominantAxis(through);
-                var states = rig.DropLayers(fx, "Teleporter", parameter, aim, FeaturePrefab.PathTo(root, frame), (clip, phase) =>
+                // Out for everyone while it stands, and for the wearer while they put it down.
+                var states = PopToggle.Layer(fx, "Teleporter", FeaturePrefab.PathTo(root, frame),
+                    on => on.IfTrue(doorway.Placed).IfTrue(doorway.On)
+                        .Or().IfTrue("IsLocal").Equal(placer.Aim, doorway.Slot)
+                        .Or().IfTrue("IsLocal").Equal(placer.Arming, doorway.Slot),
+                    off => off.IfFalse(doorway.Placed).IfFalse("IsLocal")
+                        .Or().IfFalse(doorway.Placed).NotEqual(placer.Aim, doorway.Slot).NotEqual(placer.Arming, doorway.Slot)
+                        .Or().IfFalse(doorway.On).IfFalse("IsLocal")
+                        .Or().IfFalse(doorway.On).NotEqual(placer.Aim, doorway.Slot).NotEqual(placer.Arming, doorway.Slot),
+                    (clip, phase) =>
                     {
                         if (phase != "on") return;
                         clip.Curve(swirlPath, typeof(Transform), "localEulerAnglesRaw." + axis, AnimationCurve.Linear(0f, 0f, 3f, 360f));
                         clip.Loop();
                     });
-                WirenookSounds.PlayOnEnter(states.Appear, FeaturePrefab.PathTo(root, entrance.transform) + "/" + WirenookSounds.SourceName, "portal");
+                WirenookSounds.PlayOnEnter(states.Appear, soundPath, "portal");
 
                 // The doorway can be stepped through once it has been set down, not while it
                 // is still being carried about on the end of a ray.
@@ -287,17 +346,39 @@ namespace Wirenook.AvatarStations.Editor
                 var door = fx.Layer("Teleporter Door");
                 var shut = door.State("Shut", Door(false));
                 var open = door.State("Open", Door(true));
-                shut.To(open).IfTrue(parameter).IfTrue(aim.Dropped);
-                open.To(shut).IfFalse(parameter).Or().IfFalse(aim.Dropped);
+                shut.To(open).IfTrue(doorway.On).IfTrue(doorway.Placed).NotEqual(placer.Aim, doorway.Slot).NotEqual(placer.Arming, doorway.Slot);
+                open.To(shut).IfFalse(doorway.On).Or().IfFalse(doorway.Placed)
+                    .Or().Equal(placer.Aim, doorway.Slot).Or().Equal(placer.Arming, doorway.Slot);
                 fx.Save();
 
                 FeaturePrefab.Merge(root, fx.Controller);
-                FeaturePrefab.Parameters(root, rig.Parameters().Concat(aim.Parameters()).Prepend(FeaturePrefab.SyncedBool(parameter)).ToArray());
+                FeaturePrefab.Parameters(root, placer.Parameters().Concat(ray.Parameters()).ToArray());
                 FeaturePrefab.InstallMenu(root);
-                FeaturePrefab.MenuToggle(root, "Catch-up Portal", "catch-up", parameter);
+                FeaturePrefab.MenuFolder(root, "Catch-up Portal", "catch-up");
+                var aim = FeaturePrefab.Child(root, "Menu Aim");
+                placer.MenuAim(aim, doorway, "Aim");
+                var set = FeaturePrefab.Child(root, "Menu Set");
+                placer.MenuSet(set);
+                var shown = FeaturePrefab.Child(root, "Menu Shown");
+                placer.MenuShown(shown, doorway, "Shown");
+                // In the menu in this order: aiming, setting down and turning, then putting it away.
+                var order = new[] { aim.transform, set.transform, root.transform.Find("Menu Facing"), shown.transform };
+                var first = order.Min(item => item.GetSiblingIndex());
+                for (var i = 0; i < order.Length; i++) order[i].SetSiblingIndex(first + i);
                 FeaturePrefab.Describe(root, "teleporter", "Catch-up portal", "catch-up", "teleporter", 70);
             });
         }
+
+        // The cloud seat, as blender/build_props.py models it: its cushion's crown is this far up,
+        // between arms that stand higher. A rider sits down into it by CloudSeatDepth. On the
+        // crown itself they sat on top of an armchair, not in it. (How VRChat sets a sitting
+        // figure against a station is not documented; the depth is by eye and wants checking in
+        // a client.)
+        private const float CloudCrown = 0.35f;
+        private const float CloudSeatDepth = 0.12f;
+
+        /// <summary>How long a seat's station is off for when the seats are put away.</summary>
+        private const float LetGoSeconds = 0.25f;
 
         // Where the seats stand, as blender/build_props.py models them: in a
         // ring round a lamp, or in a row on an arc before a screen.
@@ -376,7 +457,8 @@ namespace Wirenook.AvatarStations.Editor
                     var seat = FeaturePrefab.Child(place, "Seat " + (i + 1));
                     seat.transform.localPosition = ring[i].position;
                     seat.transform.localRotation = Quaternion.Euler(0f, ring[i].heading, 0f);
-                    ConfigureStation(seat, seat.transform, seated: true, new Vector3(0.6f, 0.5f, 0.6f), new Vector3(0f, 0.1f, 0f));
+                    ConfigureStation(seat, seat.transform, seated: true, new Vector3(0.6f, 0.5f, 0.6f), new Vector3(0f, 0.1f, 0f),
+                        fromAnother: false);
                     seats.Add(FeaturePrefab.PathTo(root, seat.transform));
                 }
 
@@ -388,11 +470,12 @@ namespace Wirenook.AvatarStations.Editor
                     on => on.IfTrue(parameter).IfTrue(row), off => off.IfFalse(parameter).Or().IfFalse(row));
                 rig.AddLayers(fx, parameter, PopToggle.DisappearSeconds);
 
-                AnimationClip Stations(string name, (Vector3 position, float heading)[] places, bool open) =>
+                AnimationClip Stations(string name, (Vector3 position, float heading)[] places, bool open, bool lettingGo = false) =>
                     fx.Clip("seats " + name, clip =>
                     {
                         for (var i = 0; i < seats.Count; i++)
                         {
+                            LetGo(clip, seats[i], lettingGo, LetGoSeconds);
                             clip.Constant(seats[i], typeof(Transform), "m_LocalPosition.x", places[i].position.x)
                                 .Constant(seats[i], typeof(Transform), "m_LocalPosition.y", places[i].position.y)
                                 .Constant(seats[i], typeof(Transform), "m_LocalPosition.z", places[i].position.z)
@@ -412,8 +495,15 @@ namespace Wirenook.AvatarStations.Editor
                 away.To(inRow).IfTrue(parameter).IfTrue(row);
                 inRing.To(inRow).IfTrue(parameter).IfTrue(row);
                 inRow.To(inRing).IfTrue(parameter).IfFalse(row);
-                inRing.To(away).IfFalse(parameter);
-                inRow.To(away).IfFalse(parameter);
+                // Put away, the seats put their sitters down where they sat: each station is
+                // switched off for a moment, in place, before it goes. Changing between the
+                // ring and the row carries a sitter along instead.
+                var ringGoes = layer.State("Ring Goes", Stations("ring goes", ring, false, lettingGo: true));
+                var rowGoes = layer.State("Row Goes", Stations("row goes", theatre, false, lettingGo: true));
+                inRing.To(ringGoes).IfFalse(parameter);
+                inRow.To(rowGoes).IfFalse(parameter);
+                ringGoes.To(away).AfterTime(1f);
+                rowGoes.To(away).AfterTime(1f);
                 fx.Save();
 
                 FeaturePrefab.Merge(root, fx.Controller);
@@ -434,12 +524,19 @@ namespace Wirenook.AvatarStations.Editor
             return (new Vector3(spot.x, SeatHeight, spot.z), Mathf.Atan2(look.x, look.z) * Mathf.Rad2Deg);
         }
 
-        private static void ConfigureStation(GameObject holder, Transform location, bool seated, Vector3 size, Vector3 centre)
+        /// <param name="fromAnother">
+        /// Whether someone already in a station can take this one. The portal has to be: its
+        /// traveller may be sitting somewhere. A seat is not, because the seat a sitter can
+        /// reach from a station is, before any other, the one they are in, and it went on
+        /// offering itself to them.
+        /// </param>
+        private static void ConfigureStation(GameObject holder, Transform location, bool seated, Vector3 size, Vector3 centre,
+            bool fromAnother = true)
         {
             var station = FeaturePrefab.Ensure<VRCStation>(holder);
             station.PlayerMobility = Station.Mobility.Immobilize;
             station.seated = seated;
-            station.canUseStationFromStation = true;
+            station.canUseStationFromStation = fromAnother;
             station.disableStationExit = false;
             station.stationEnterPlayerLocation = location;
             // VRChat rejects stations whose entry and exit are more than two
@@ -467,6 +564,17 @@ namespace Wirenook.AvatarStations.Editor
         private static void Gate(ClipBuilder clip, string stationPath, bool open)
         {
             PopToggle.Scale(clip, stationPath, AnimationCurve.Constant(0f, 1f / 60f, open ? 1f : 0f));
+        }
+
+        /// <summary>
+        /// Whether a station's object is switched on, for the length of a clip. Off is what puts
+        /// out whoever is in it: VRChat lets go of a player whose station is disabled, and of
+        /// nobody for a collider or a size. It is only ever off in passing. A station that is
+        /// off when the avatar loads never works.
+        /// </summary>
+        private static void LetGo(ClipBuilder clip, string stationPath, bool lettingGo, float seconds)
+        {
+            clip.Active(stationPath, AnimationCurve.Constant(0f, seconds, lettingGo ? 0f : 1f));
         }
 
         private static void Offset(ClipBuilder clip, string path, Vector3 rest, Vector3 direction, AnimationCurve amount)

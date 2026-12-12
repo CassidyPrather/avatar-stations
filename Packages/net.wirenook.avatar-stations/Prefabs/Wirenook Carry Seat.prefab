@@ -332,7 +332,7 @@ Transform:
   m_GameObject: {fileID: 1444986441751491428}
   serializedVersion: 2
   m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
-  m_LocalPosition: {x: 0, y: 0.35, z: 0}
+  m_LocalPosition: {x: 0, y: 0.22999999, z: 0}
   m_LocalScale: {x: 0, y: 0, z: 0}
   m_ConstrainProportionsScale: 0
   m_Children: []
@@ -351,7 +351,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: 
   PlayerMobility: 1
-  canUseStationFromStation: 1
+  canUseStationFromStation: 0
   animatorController: {fileID: 0}
   disableStationExit: 0
   seated: 1
@@ -378,7 +378,7 @@ BoxCollider:
   m_Enabled: 0
   serializedVersion: 3
   m_Size: {x: 0.75, y: 0.5, z: 0.6}
-  m_Center: {x: 0, y: 0.1, z: 0}
+  m_Center: {x: 0, y: 0.22, z: 0}
 --- !u!1 &2746201116072812444
 GameObject:
   m_ObjectHideFlags: 0

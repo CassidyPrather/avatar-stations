@@ -244,7 +244,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: 
   PlayerMobility: 1
-  canUseStationFromStation: 1
+  canUseStationFromStation: 0
   animatorController: {fileID: 0}
   disableStationExit: 0
   seated: 1
@@ -318,7 +318,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: 
   PlayerMobility: 1
-  canUseStationFromStation: 1
+  canUseStationFromStation: 0
   animatorController: {fileID: 0}
   disableStationExit: 0
   seated: 1
@@ -1587,7 +1587,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: 
   PlayerMobility: 1
-  canUseStationFromStation: 1
+  canUseStationFromStation: 0
   animatorController: {fileID: 0}
   disableStationExit: 0
   seated: 1
@@ -1941,7 +1941,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: 
   PlayerMobility: 1
-  canUseStationFromStation: 1
+  canUseStationFromStation: 0
   animatorController: {fileID: 0}
   disableStationExit: 0
   seated: 1

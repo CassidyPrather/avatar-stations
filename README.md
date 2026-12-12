@@ -16,18 +16,26 @@ and animator at build time.
 | Prefab | Menu | What it does | Stations | Synced bits |
 | --- | --- | --- | --- | --- |
 | `Wirenook Carry Seat` | Carry Seat | A cloud floats beside you; a friend clicks it to sit and is carried along. | 1 | 1 |
-| `Wirenook Teleporter` | Catch-up Portal | A doorway you aim with your right hand and set down with a fist. Anyone who clicks it arrives just behind you, wherever you have gone since. | 1 | 68 |
+| `Wirenook Teleporter` | Catch-up Portal ▸ | A doorway you aim with your right hand and set down with the button over that wrist. Anyone who clicks it arrives just behind you, wherever you have gone since. | 1 | 67 |
 | `Wirenook Seats` | Seats ▸ | Four cushions to put down for a group: in a ring round a lamp, or in a row facing a screen that shows the world's video player. | 4 | 68 |
-| `Wirenook Stations` | Stations ▸ | The carry seat and the portal behind one menu entry. | 2 | 69 |
-| `Wirenook Stations (Event)` | Stations ▸ | All three behind one menu entry: every station an avatar can have. | 6 | 137 |
+| `Wirenook Stations` | Stations ▸ | The carry seat and the portal behind one menu entry. | 2 | 68 |
+| `Wirenook Stations (Event)` | Stations ▸ | All three behind one menu entry: every station an avatar can have. | 6 | 136 |
 
 ### Carry seat
 
 The cloud is not attached to you rigidly. It is eased after you through
 constraints with smoothing, so your starts, stops and turns reach your
 passenger softened instead of as jolts. It bobs slowly while it is out.
-Switching it off stops new riders but does not throw off someone who is
-already seated; they leave by moving, as with any VRChat seat.
+Switching it off puts down whoever is on it: the station is switched off
+for the quarter of a second the cloud takes to go, which is how an avatar
+lets go of a rider. (Until 2026-12-11 it only stopped new riders, and
+someone left sitting on a cloud that had gone could be carried about with
+no way for the wearer to be rid of them.)
+
+The rider sits 12 cm down into the cloud, whose crown is 35 cm up. A
+station seats its rider's hips at the station, and at the crown they sat on
+top of the cloud like a hat. The depth is by eye, from one evening's use;
+`CloudSeatDepth` in `AvatarStationsBuild` moves it.
 
 Turning is eased much more slowly than walking. A thumbstick turn moves you
 45 degrees in a single frame, and a seat held rigidly beside you would jump
@@ -67,19 +75,31 @@ at the doorway (held in the world by
 arrival point is a spot just behind you. The traveller arrives standing and
 is carried with you until they walk or jump, which lets go.
 
-Switching the portal on does not drop it. You see it, and only you, where
-your right hand points, facing you; move the hand until it stands where
-you want it and close the hand into a fist to set it down. From then on
-everyone sees it and can step through. Pointing at nothing leaves it a
-step in front of you, where it used to be dropped. Switching it off before
-the fist cancels; switching it off afterwards picks it up. This is
-world-sync's `AimedCarry`, and costs one raycast and one more synced bit.
-While you aim, an avatar that reads hand claims (as the Cass avatar does)
-keeps its expression still, so the fist is not also a face.
+It is set down the way everything else is that these avatars leave
+standing, with world-sync's `Placer`. "Aim" in its menu shows it to you,
+and only you, where your right hand points; turning that hand over turns
+it, and thumb up it faces you. A red button floats over the wrist of the
+pointing hand: push your other hand into it and the doorway is set down,
+and about two seconds later everyone sees it and can step through.
+Pointing at nothing leaves it a step in front of you. "Shown" puts it away
+and brings it back where it stood; "Aim" again moves it. At a desk, "Set
+down" and "Turn it" in the same menu do what the button and the wrist do.
 
-The portal's position is synced, not just frozen in place, which is where
-its 66 extra bits go. Whoever is far enough behind to need it may well
-load your avatar after you dropped it, and would otherwise find the
+Until 2026-12-12 the portal was the one thing aimed by switching it on and
+set down by closing the pointing hand into a fist (world-sync's
+`AimedCarry`). Someone who knew the button looked for it and found
+nothing, and on an avatar whose laser pointer pings, the same fist was a
+ping.
+
+On Android and iOS the three contacts that read the hands are left out:
+past sixteen contacts VRChat strips every one from a mobile avatar, and
+the adventure builds stand at sixteen there. A wearer on those platforms
+uses "Set down" and "Turn it"; the button is still drawn for them in VR
+and does nothing, which wants a better answer.
+
+The portal's place is synced, not just frozen, which is where its 66 bits
+beside the switch go. Whoever is far enough behind to need it may well
+load your avatar after you set it down, and would otherwise find the
 doorway wherever you happened to be standing at that moment. The
 [world-sync README](https://github.com/CassidyPrather/world-sync) explains
 how, and what about it is still untested.
@@ -94,7 +114,12 @@ late.
 The two arrangements are two meshes, one shown at a time, rather than four cushions that move. A prop left in
 the world has to be a mesh of its own, and four moving cushions would be four meshes and four material slots
 where this is two. The four stations do move, to the cushions of whichever arrangement is on show. Anyone seated
-when you swap is carried to their new place.
+when you swap is carried to their new place. Switching the seats off puts down whoever is sitting, as the carry
+seat does.
+
+Nobody already sitting is offered a seat: the cushions and the cloud cannot be taken from another station
+(`canUseStationFromStation` off), so the "Sit" prompt should go once someone is in one. The portal's two ends
+can still be, so that someone being carried can step through.
 
 **The screen.** An avatar cannot reach a world's video player. Many players publish their picture as a global
 texture named `_Udon_VideoTex` for avatars and props to use (ProTV, VideoTXL and USharpVideo among them), and
@@ -129,6 +154,14 @@ the planned next step once more than a couple of features compete for them.
   still, which other features here use but this one has not been seen doing.
 - The wearer may be able to click their own stations; VRChat's
   documentation does not say.
+- The portal on the placer (2026-12-12) has been built and checked in the editor only: its bus carries a place
+  and a heading to viewers updated at every rate tried, and the doorway and its station stand on the placer's
+  bone. Aiming it, the button and stepping through have not been tried in a client since the change.
+- That a seat puts its rider down when it is put away, that the prompt goes for someone seated, and where a
+  rider sits in the cloud were all changed on 2026-12-11 from notes of things seen in the client, and none has
+  been seen there since. Switching a station's object off is how the portal has always let go of who it moved,
+  so the first is the surest; whether `canUseStationFromStation` hides the prompt on the seat one is in, and
+  not only on others, is a guess.
 - The seats have only been built and looked at in the Unity editor, where the screen shows its test card. That a
   world's video reaches the screen rests on the `_Udon_VideoTex` convention, which was not tried against a real
   player; colour and brightness may want adjusting when it is. What happens to someone seated while the
