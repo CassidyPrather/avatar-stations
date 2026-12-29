@@ -73,7 +73,12 @@ portal is a single station split in two: the part that can be clicked stays
 at the doorway (held in the world by
 [world-sync](https://github.com/CassidyPrather/world-sync)), while its
 arrival point is a spot just behind you. The traveller arrives standing and
-is carried with you until they walk or jump, which lets go.
+is let go within two seconds, without doing anything: the station is
+switched off for a quarter of a second that often (`EjectSeconds`), and
+that puts out whoever is in it. A click that falls in that quarter of a
+second does nothing; the next one works. (Until 2026-12-28 the traveller
+was carried along behind you until they walked or jumped, and most did not
+know to.)
 
 It is set down the way everything else is that these avatars leave
 standing, with world-sync's `Placer`. "Aim" in its menu shows it to you,
